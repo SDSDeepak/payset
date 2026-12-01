@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PaySetu — See where every UPI rupee goes</title>
+<meta name="description" content="PaySetu reads your Indian bank statements, SMS and Account Aggregator feeds, cleans every UPI narration and shows exactly where your money leaks.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--brand:#4f46e5;--brand2:#6d5efc;--ink:#0f172a;--mute:#5b6478;--bg:#f7f7fb;--card:#fff;--line:#e5e7ef;--saffron:#ff7a1a;--ok:#0e9f6e}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;font:16px/1.6 "Plus Jakarta Sans",system-ui,sans-serif;color:var(--ink);background:var(--bg);overflow-x:clip}
+a{color:inherit}
+.wrap{max-width:1180px;margin:0 auto;padding:0 max(4vw,16px)}
+header.top{position:sticky;top:0;z-index:10;background:rgba(247,247,251,.9);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+header.top .wrap{display:flex;align-items:center;justify-content:space-between;height:64px;gap:12px}
+.logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:20px;text-decoration:none}
+.logo i{width:32px;height:32px;border-radius:9px;background:linear-gradient(135deg,var(--brand),var(--saffron));display:grid;place-items:center;color:#fff;font-style:normal;font-size:17px}
+.links{display:flex;gap:22px;align-items:center}
+.links a{text-decoration:none;color:var(--mute);font-weight:600;font-size:15px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:0 22px;border-radius:12px;background:var(--brand);color:#fff!important;font-weight:700;text-decoration:none;border:0;cursor:pointer;font-size:15px}
+.btn.ghost{background:#fff;color:var(--ink)!important;border:1px solid var(--line)}
+.hero{padding:clamp(40px,7vw,88px) 0 40px}
+.hero .wrap{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:48px;align-items:center}
+.eyebrow{display:inline-block;background:#ecebff;color:var(--brand);font-weight:700;font-size:13px;padding:5px 12px;border-radius:99px}
+h1{font-size:clamp(34px,5vw,56px);line-height:1.05;letter-spacing:-.02em;margin:16px 0;text-wrap:balance}
+.lead{font-size:18px;color:var(--mute);max-width:560px}
+.cta{display:flex;gap:12px;flex-wrap:wrap;margin-top:26px}
+.trust{margin-top:22px;color:var(--mute);font-size:14px}
+.calc{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:26px;box-shadow:0 20px 50px -24px rgba(79,70,229,.35)}
+.calc h2{margin:0 0 4px;font-size:20px}
+.row{margin:16px 0}
+.row label{display:flex;justify-content:space-between;font-weight:600;font-size:14px;gap:10px}
+.row label b{color:var(--brand);white-space:nowrap}
+input[type=range]{width:100%;accent-color:var(--brand);height:28px}
+.result{margin-top:18px;padding:18px;border-radius:14px;background:linear-gradient(135deg,#1e1b4b,#4f46e5);color:#fff}
+.result .big{font-size:clamp(32px,5vw,44px);font-weight:800;line-height:1.1;white-space:nowrap}
+.bars{margin-top:12px;display:grid;gap:8px}
+.bars div{font-size:13px}
+.bars span{display:block;height:8px;border-radius:6px;background:rgba(255,255,255,.2);margin-top:4px;overflow:hidden}
+.bars span i{display:block;height:100%;background:var(--saffron);border-radius:6px;transition:width .4s}
+.small{font-size:12.5px;color:var(--mute)}
+.result .small{color:#c7c9ff}
+section.band{padding:clamp(48px,7vw,90px) 0}
+section.band h2.t{font-size:clamp(28px,3.4vw,40px);line-height:1.1;margin:0 0 10px;text-wrap:balance}
+section.band p.sub{color:var(--mute);margin:0 0 34px;max-width:640px}
+.feat{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.f{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px}
+.f .ic{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;background:#ecebff;color:var(--brand);margin-bottom:12px}
+.f h3{margin:0 0 6px;font-size:17px}
+.f p{margin:0;color:var(--mute);font-size:15px}
+.cmp{width:100%;border-collapse:collapse;background:var(--card);border-radius:16px;overflow:hidden;border:1px solid var(--line)}
+.cmp th,.cmp td{padding:14px 16px;border-bottom:1px solid var(--line);text-align:center;font-size:15px}
+.cmp th:first-child,.cmp td:first-child{text-align:left}
+.cmp thead th{background:#f1f0ff;font-size:14px}
+.cmp thead th.us{background:var(--brand);color:#fff}
+.cmp td.us{background:#f8f7ff;font-weight:700}
+.y{color:var(--ok);font-weight:800}.n{color:#c0c4d0}.p{color:var(--saffron);font-weight:700}
+.scroll{overflow-x:auto}
+.price{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.plan{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:26px;display:flex;flex-direction:column}
+.plan.hot{border:2px solid var(--brand);position:relative}
+.plan.hot::before{content:"Most popular";position:absolute;top:-13px;left:24px;background:var(--brand);color:#fff;font-size:12px;font-weight:700;padding:3px 10px;border-radius:99px}
+.plan h3{margin:0;font-size:18px}
+.amt{font-size:38px;font-weight:800;margin:10px 0 2px}
+.amt small{font-size:15px;color:var(--mute);font-weight:600}
+.plan ul{padding:0;margin:16px 0 22px;list-style:none;flex:1}
+.plan li{padding:6px 0 6px 26px;position:relative;font-size:15px}
+.plan li::before{content:"✓";position:absolute;left:0;color:var(--ok);font-weight:800}
+footer{border-top:1px solid var(--line);padding:28px 0;color:var(--mute);font-size:14px}
+footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+:focus-visible{outline:3px solid var(--saffron);outline-offset:2px}
+@media(max-width:900px){.hero .wrap{grid-template-columns:minmax(0,1fr)}.feat,.price{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+@media(max-width:620px){.links a:not(.btn){display:none}.feat,.price{grid-template-columns:minmax(0,1fr)}.cmp th,.cmp td{padding:10px 8px;font-size:13px}}
+@media(prefers-reduced-motion:reduce){.bars span i{transition:none}}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="logo" href="/landing"><i>₹</i>PaySetu</a>
+  <nav class="links"><a href="#calculator">Leak calculator</a><a href="#features">Features</a><a href="#compare">Compare</a><a href="#pricing">Pricing</a><a class="btn" href="/">Open dashboard</a></nav>
+</div></header>
+
+<section class="hero"><div class="wrap">
+  <div>
+    <span class="eyebrow">Built for UPI-first India</span>
+    <h1>Your ₹50 UPI payments add up to lakhs. See exactly where.</h1>
+    <p class="lead">PaySetu reads statements from HDFC, SBI, ICICI, Axis, Kotak and more, your bank SMS, and RBI Account Aggregator feeds. It turns cryptic narrations like <em>UPI/DR/4330…/SWIGGY/YESB</em> into clean merchants, categories and the UPI app you paid with.</p>
+    <div class="cta"><a class="btn" href="/">Try the live dashboard</a><a class="btn ghost" href="#calculator">Calculate my leak</a></div>
+    <p class="trust">CSV · Excel · PDF · SMS · Account Aggregator (Finvu, Setu, OneMoney, CAMS) · Data stays on your server</p>
+  </div>
+
+  <div class="calc" id="calculator">
+    <h2>Annual hidden UPI spend leak</h2>
+    <div class="small">Move the sliders to match a normal month for you.</div>
+    <div class="row"><label for="c1">Small UPI payments per day (chai, snacks, auto) <b id="o1"></b></label><input id="c1" type="range" min="0" max="15" value="4"></div>
+    <div class="row"><label for="c2">Average small payment <b id="o2"></b></label><input id="c2" type="range" min="10" max="300" step="5" value="60"></div>
+    <div class="row"><label for="c3">Food / grocery delivery orders per week <b id="o3"></b></label><input id="c3" type="range" min="0" max="21" value="5"></div>
+    <div class="row"><label for="c4">Fees per order (delivery, platform, packing, surge) <b id="o4"></b></label><input id="c4" type="range" min="0" max="120" step="5" value="45"></div>
+    <div class="row"><label for="c5">Subscriptions you rarely use (₹ per month) <b id="o5"></b></label><input id="c5" type="range" min="0" max="3000" step="50" value="650"></div>
+    <div class="result" aria-live="polite">
+      <div class="small">You quietly spend about</div>
+      <div class="big" id="total">₹0</div>
+      <div class="small" id="perMonth"></div>
+      <div class="bars" id="bars"></div>
+      <div class="small" style="margin-top:12px" id="sip"></div>
+    </div>
+  </div>
+</div></section>
+
+<section class="band" id="features" style="background:#fff;border-block:1px solid var(--line)"><div class="wrap">
+  <h2 class="t">Everything your bank app doesn't tell you</h2>
+  <p class="sub">One dashboard for every account, every UPI app and every rupee — built around how Indians actually pay.</p>
+  <div class="feat" id="featGrid"></div>
+</div></section>
+
+<section class="band" id="compare"><div class="wrap">
+  <h2 class="t">How PaySetu compares</h2>
+  <p class="sub">Against the ways most people try to track spending today.</p>
+  <div class="scroll"><table class="cmp">
+    <thead><tr><th>Capability</th><th class="us">PaySetu</th><th>Bank app</th><th>SMS-only tracker</th><th>Excel sheet</th></tr></thead>
+    <tbody id="cmpBody"></tbody>
+  </table></div>
+  <p class="small" style="margin-top:10px">✓ built in · ~ partial or manual effort · — not available. General comparison of approaches, not of any specific brand.</p>
+</div></section>
+
+<section class="band" id="pricing" style="background:#fff;border-top:1px solid var(--line)"><div class="wrap">
+  <h2 class="t">Simple pricing</h2>
+  <p class="sub">Start free. Upgrade when you link more banks or the whole family.</p>
+  <div class="price" id="plans"></div>
+</div></section>
+
+<footer><div class="wrap"><span>© <span id="yr"></span> PaySetu. Account Aggregator flow in this build is a simulation for testing.</span><a href="/">Open dashboard →</a></div></footer>
+
+<script>
+{
+const $ = (id) => document.getElementById(id);
+const inr = (v) => '₹' + Math.round(v).toLocaleString('en-IN');
+const lakh = (v) => v >= 1e5 ? '₹' + (v / 1e5).toFixed(2) + ' lakh' : inr(v);
+
+function calc() {
+  const perDay = +$('c1').value, avg = +$('c2').value, orders = +$('c3').value, fee = +$('c4').value, subs = +$('c5').value;
+  $('o1').textContent = perDay + ' / day'; $('o2').textContent = inr(avg); $('o3').textContent = orders + ' / week'; $('o4').textContent = inr(fee); $('o5').textContent = inr(subs) + ' / mo';
+  const parts = [
+    ['Small UPI payments', perDay * avg * 365],
+    ['Delivery & platform fees', orders * fee * 52],
+    ['Unused subscriptions', subs * 12],
+  ];
+  const total = parts.reduce((s, p) => s + p[1], 0);
+  $('total').textContent = lakh(total) + ' a year';
+  $('perMonth').textContent = 'That is ' + inr(total / 12) + ' every month that rarely shows up in a budget.';
+  const max = Math.max(...parts.map((p) => p[1]), 1);
+  $('bars').innerHTML = parts.map((p) => `<div>${p[0]} · ${inr(p[1])}<span><i style="width:${(p[1] / max) * 100}%"></i></span></div>`).join('');
+  // Future value of a monthly SIP of the same amount at an assumed 12% a year for 10 years
+  const r = 0.12 / 12, n = 120, m = total / 12;
+  const fv = m * ((Math.pow(1 + r, n) - 1) / r) * (1 + r);
+  $('sip').textContent = 'Put the same amount in a monthly SIP and, at an assumed 12% a year, it could grow to about ' + lakh(fv) + ' in 10 years. Returns are not guaranteed.';
+}
+['c1', 'c2', 'c3', 'c4', 'c5'].forEach((id) => $(id).addEventListener('input', calc));
+calc();
+
+const icon = (d) => `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const features = [
+  [icon('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h8"/>'), 'Any bank statement', 'Drop a CSV, Excel, PDF or text statement. Header rows, account summaries and footers are skipped automatically.'],
+  [icon('<rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/>'), 'Knows your UPI app', 'Reads VPA handles like @okicici, @ybl, @paytm, @axisb and @apl to split spend across Google Pay, PhonePe, Paytm, CRED and Amazon Pay.'],
+  [icon('<path d="M3 6h18M7 12h10M10 18h4"/>'), 'Clean merchant names', '“UPI-SWIGGY-swiggy.stores@icici-ICIC0DC0099…” becomes “Swiggy · Food & Dining”. Edit any category in one click.'],
+  [icon('<path d="M4 12h16M12 4l8 8-8 8"/>'), 'Account Aggregator', 'Link several banks at once through an RBI-licensed AA with one consent and OTP. Sync whenever you want.'],
+  [icon('<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>'), 'Paste a bank SMS', 'Paste any debit or credit SMS and PaySetu pulls out amount, account, merchant, UPI app and category.'],
+  [icon('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/>'), 'Budgets that warn early', 'Monthly category limits with progress bars, so you see the Swiggy overspend in week two, not at month end.'],
+  [icon('<path d="M17 1l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14M7 23l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>'), 'No double counting', 'Re-upload the same month or overlap a statement with AA data — duplicates are detected and skipped.'],
+  [icon('<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>'), 'Split & reimbursable', 'Flag dinners split with friends or office expenses you will claim back, and filter them in seconds.'],
+  [icon('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>'), 'Export anytime', 'Download every transaction as a clean CSV for your CA, ITR prep or your own Excel models.'],
+];
+$('featGrid').innerHTML = features.map((f) => `<div class="f"><div class="ic">${f[0]}</div><h3>${f[1]}</h3><p>${f[2]}</p></div>`).join('');
+
+const Y = '<span class="y">✓</span>', N = '<span class="n">—</span>', P = '<span class="p">~</span>';
+const rows = [
+  ['All banks in one view', Y, N, P, P],
+  ['Reads CSV, Excel & PDF statements', Y, N, N, P],
+  ['Detects UPI app (GPay, PhonePe, Paytm, CRED…)', Y, N, P, N],
+  ['Readable merchant names from UPI narrations', Y, P, P, N],
+  ['Automatic categories you can correct', Y, P, Y, N],
+  ['Account Aggregator multi-bank linking', Y, N, N, N],
+  ['Category budgets with alerts', Y, N, P, P],
+  ['Duplicate detection across sources', Y, N, P, N],
+  ['Split / reimbursable tracking', Y, N, N, P],
+  ['Works without sharing SMS inbox access', Y, Y, N, Y],
+];
+$('cmpBody').innerHTML = rows.map((r) => `<tr><td>${r[0]}</td><td class="us">${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td><td>${r[4]}</td></tr>`).join('');
+
+const plans = [
+  ['Free', '₹0', 'forever', ['1 bank account', 'Statement upload (CSV, Excel, PDF)', 'SMS parser & quick add', 'Auto categories & UPI app split'], 'Start free', false],
+  ['Pro', '₹99', '/ month', ['Unlimited bank accounts', 'Account Aggregator sync', 'Category budgets & alerts', 'Split / reimbursable tracking', 'CSV export'], 'Go Pro', true],
+  ['Family', '₹199', '/ month', ['Everything in Pro', 'Up to 5 members', 'Shared household budgets', 'Priority support'], 'Choose Family', false],
+];
+$('plans').innerHTML = plans.map((p) => `<div class="plan${p[5] ? ' hot' : ''}"><h3>${p[0]}</h3><div class="amt">${p[1]} <small>${p[2]}</small></div><ul>${p[3].map((x) => `<li>${x}</li>`).join('')}</ul><a class="btn${p[5] ? '' : ' ghost'}" href="/">${p[4]}</a></div>`).join('');
+$('yr').textContent = new Date().getFullYear();
+}
+</script>
+</body>
+</html>
