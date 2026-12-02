@@ -9,11 +9,14 @@ import { createRequire } from 'node:module';
 import * as store from './lib/store.js';
 import { parseStatement, dedupe, enrich, BANK_CATALOG, CATEGORIES, UPI_APPS, round2 } from './lib/parser.js';
 import { parseSms, SAMPLE_SMS } from './lib/sms.js';
+import { readSheetRows } from './lib/sheet.js';
+import { getSettings, categoryNames, applyUserRules, updateSettings, CATEGORY_TYPES } from './lib/settings.js';
 import { sampleStatement, generateTxns, demoState } from './lib/demo.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
-const HOST = process.env.HOST || '0.0.0.0';
+// Only this computer can open the app unless HOST is set (e.g. HOST=0.0.0.0 for a trusted LAN).
+const HOST = process.env.HOST || '127.0.0.1';
 const DIST = path.join(__dirname, 'dist');
 const DEMO_OTP = '123456';
 // Import the library file directly: pdf-parse's index.js runs a debug self-test when loaded via ESM.
@@ -29,6 +32,12 @@ export const AA_PROVIDERS = [
 
 const app = express();
 app.disable('x-powered-by');
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  next();
+});
 app.use(express.json({ limit: '2mb' }));
 
 const ALLOWED = new Set(['csv', 'xlsx', 'xls', 'pdf', 'txt']);
@@ -53,15 +62,18 @@ const totals = (txns) => ({
 /* ---------------- Dashboard ---------------- */
 app.get('/api/dashboard', (req, res) => {
   const s = store.load();
+  const settings = getSettings(s);
   res.json({
     ok: true,
+    settings,
+    categoryTypes: CATEGORY_TYPES,
     accounts: s.accounts,
     transactions: [...s.transactions].sort(sortTxns),
     budgets: s.budgets,
     banks: BANK_CATALOG,
     aaProviders: AA_PROVIDERS,
-    categories: CATEGORIES,
-    upiApps: UPI_APPS,
+    categories: categoryNames(settings),
+    upiApps: settings.paymentModes,
     sampleSms: SAMPLE_SMS,
     meta: s.meta,
   });
@@ -72,10 +84,12 @@ app.post('/api/upload-statement', upload.single('file'), async (req, res, next) 
   try {
     if (!req.file) return bad(res, 'No file received. Send it as multipart field "file".');
     const s = store.load();
-    const result = await parseStatement(req.file.buffer, req.file.originalname, { bankId: req.body.bankId || undefined, extractPdfText });
+    const result = await parseStatement(req.file.buffer, req.file.originalname, { bankId: req.body.bankId || undefined, extractPdfText, readSheet: readSheetRows });
     if (!result.transactions.length) {
       return bad(res, 'No transactions found. Check that the file is a bank statement with date, narration and amount columns.', 422);
     }
+    const settings = getSettings(s);
+    result.transactions.forEach((t) => applyUserRules(t, settings));
     const { fresh, duplicates } = dedupe(result.transactions, s.transactions);
     s.transactions.push(...fresh);
     store.save();
@@ -170,6 +184,7 @@ app.post('/api/aa/verify', (req, res) => {
     const opening = 15000 + crypto.randomInt(150000);
     const txns = generateTxns({ bankId, from, to: now, seed: crypto.randomInt(1e9), opening, salary: created.length === 0 && !s.accounts.length, density: 0.9 }, acc);
     acc.balance = txns.length ? txns[txns.length - 1].balance : opening;
+    txns.forEach((t) => applyUserRules(t, getSettings(s)));
     const { fresh } = dedupe(txns, s.transactions);
     s.transactions.push(...fresh);
     s.accounts.push(acc);
@@ -196,6 +211,7 @@ app.post('/api/aa/sync/:accountId', (req, res) => {
     txns = generateTxns({ bankId: acc.bankId, from: now, to: now, seed: crypto.randomInt(1e9), opening: acc.balance || 0, salary: false, density: 2 }, acc).slice(0, 3);
     ({ fresh } = dedupe(txns, s.transactions));
   }
+  fresh.forEach((t) => applyUserRules(t, getSettings(s)));
   s.transactions.push(...fresh);
   if (fresh.length) acc.balance = fresh[fresh.length - 1].balance ?? acc.balance;
   acc.lastSynced = now.toISOString();
@@ -236,11 +252,13 @@ app.post('/api/transactions', (req, res) => {
   if (!narration) return bad(res, 'Add a merchant or description.');
   const source = ['sms', 'manual'].includes(b.source) ? b.source : 'manual';
   const t = enrich({ date, narration, amount, type: b.type, reference: b.reference || '', source, accountId: b.accountId || source, accountLabel: b.accountLabel || (source === 'sms' ? 'SMS' : 'Manual entry') });
-  if (b.merchant) t.merchant = String(b.merchant).trim().slice(0, 60);
-  if (CATEGORIES.includes(b.category)) t.category = b.category;
-  if (UPI_APPS.includes(b.upiApp)) t.upiApp = b.upiApp;
-  if (b.note) t.note = String(b.note).slice(0, 200);
   const s = store.load();
+  const settings = getSettings(s);
+  if (b.merchant) t.merchant = String(b.merchant).trim().slice(0, 60);
+  applyUserRules(t, settings);
+  if (categoryNames(settings).includes(b.category)) t.category = b.category;
+  if (settings.paymentModes.includes(b.upiApp) || UPI_APPS.includes(b.upiApp)) t.upiApp = b.upiApp;
+  if (b.note) t.note = String(b.note).slice(0, 200);
   const { fresh } = dedupe([t], s.transactions);
   if (!fresh.length && !b.force) return res.status(409).json({ ok: false, duplicate: true, error: 'This looks like a transaction you already have. Send force=true to add anyway.' });
   s.transactions.push(t);
@@ -253,8 +271,9 @@ app.patch('/api/transactions/:id', (req, res) => {
   const t = s.transactions.find((x) => x.id === req.params.id);
   if (!t) return bad(res, 'Transaction not found.', 404);
   const b = req.body || {};
-  if (b.category !== undefined) { if (!CATEGORIES.includes(b.category)) return bad(res, 'Unknown category.'); t.category = b.category; }
-  if (b.upiApp !== undefined) { if (!UPI_APPS.includes(b.upiApp)) return bad(res, 'Unknown UPI app.'); t.upiApp = b.upiApp; }
+  const settings = getSettings(s);
+  if (b.category !== undefined) { if (!categoryNames(settings).includes(b.category)) return bad(res, 'Unknown category.'); t.category = b.category; }
+  if (b.upiApp !== undefined) { if (!settings.paymentModes.includes(b.upiApp) && !UPI_APPS.includes(b.upiApp)) return bad(res, 'Unknown payment mode.'); t.upiApp = b.upiApp; }
   if (b.split !== undefined) t.split = Boolean(b.split);
   if (b.note !== undefined) t.note = String(b.note).slice(0, 200);
   if (b.merchant !== undefined && String(b.merchant).trim()) t.merchant = String(b.merchant).trim().slice(0, 60);
@@ -279,14 +298,24 @@ app.put('/api/budgets', (req, res) => {
   const input = req.body?.budgets || req.body || {};
   const s = store.load();
   const next = {};
+  const names = categoryNames(getSettings(s));
   for (const [cat, val] of Object.entries(input)) {
-    if (!CATEGORIES.includes(cat)) continue;
+    if (!names.includes(cat)) continue;
     const n = Number(val);
     if (n > 0) next[cat] = Math.round(n);
   }
   s.budgets = next;
   store.save();
   res.json({ ok: true, budgets: s.budgets });
+});
+
+app.put('/api/settings', (req, res) => {
+  const s = store.load();
+  try {
+    const r = updateSettings(s, req.body || {});
+    store.save();
+    res.json({ ok: true, ...r });
+  } catch (err) { bad(res, err.message); }
 });
 
 app.post('/api/reset', (req, res) => {

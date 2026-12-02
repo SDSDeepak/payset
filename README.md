@@ -22,6 +22,17 @@ Environment variables: `PORT` (default 3000), `HOST` (default 0.0.0.0), `PAYSETU
 
 To update the live site: run `npm run build:pages`, then replace the contents of the `gh-pages` branch with `pages-dist/` and push.
 
+## Security
+
+- **GitHub Pages version:** asks for a PIN (6+ characters) on first open. All data is encrypted in the browser (AES-GCM, key from the PIN via PBKDF2-SHA256, 310,000 rounds) and never leaves the device. A forgotten PIN cannot be recovered; the lock screen can only erase the data.
+- **Server version:** listens on 127.0.0.1 only (this computer). Set `HOST=0.0.0.0` only on a trusted network; it has no login.
+- Spreadsheets are read in an isolated Web Worker with a 20-second limit (the npm `xlsx` 0.18.5 build has known issues with hostile files).
+- CSV export prefixes cells that start with `= + - @` so Excel does not run them as formulas.
+
+## Your own categories
+
+Settings tab: add, rename or remove categories, set each one's type (Essential / Non-essential / Income / Investment), colour, monthly budget and keywords (e.g. `swiggy, zomato`). Payment modes are editable too. Every dropdown uses these lists. Renaming moves transactions and budgets; removing moves transactions to Others.
+
 ## Structure
 
 ```
@@ -32,6 +43,8 @@ lib/parser.js        Statement parser (CSV/XLSX/XLS/PDF/TXT), header detection, 
 lib/sms.js           Bank SMS parser + sample SMS
 lib/demo.js          Realistic transaction generator: demo data, sample statements, simulated AA feeds
 lib/store.js         JSON store with atomic writes
+lib/settings.js      User categories, payment modes, keyword rules
+lib/sheet.js         Spreadsheet reader (server; browser runs it in src/lib/sheetWorker.js)
 src/                 React app (App.jsx + components/ for the 5 tabs)
 ```
 

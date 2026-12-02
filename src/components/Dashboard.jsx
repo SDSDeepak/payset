@@ -93,8 +93,11 @@ export default function Dashboard({ data, refresh, toast, go }) {
       m.value += t.amount; m.count += 1;
     });
     const merchants = Object.values(merch).sort((a, b) => b.value - a.value).slice(0, 8);
-    return { out, inn, net: inn - out, debitCount: debits.length, creditCount: credits.length, daily: [...days.values()], categories, appRows, modeRows, merchants };
-  }, [txns, from, period]);
+    const types = Object.fromEntries(data.settings.categories.map((c) => [c.name, c.type]));
+    const essential = debits.filter((t) => types[t.category] === 'essential').reduce((s, t) => s + t.amount, 0);
+    const nonEssential = debits.filter((t) => types[t.category] === 'non-essential').reduce((s, t) => s + t.amount, 0);
+    return { out, inn, net: inn - out, debitCount: debits.length, creditCount: credits.length, daily: [...days.values()], categories, appRows, modeRows, merchants, essential, nonEssential };
+  }, [txns, from, period, data.settings]);
 
   // Budgets always use the current calendar month
   const monthKey = isoToday().slice(0, 7);
@@ -131,7 +134,8 @@ export default function Dashboard({ data, refresh, toast, go }) {
     );
   }
 
-  const budgetCats = data.categories.filter((c) => !['Salary & Income', 'Refunds & Cashback'].includes(c));
+  const typeOf = Object.fromEntries(data.settings.categories.map((c) => [c.name, c.type]));
+  const budgetCats = data.categories.filter((c) => typeOf[c] !== 'income');
   const budgetRows = budgetCats.filter((c) => data.budgets[c] || monthSpend[c]).map((c) => ({ c, spent: monthSpend[c] || 0, limit: data.budgets[c] || 0 }))
     .sort((a, b) => (b.limit ? b.spent / b.limit : 2) - (a.limit ? a.spent / a.limit : 2));
   const appMax = Math.max(...stats.appRows.map((a) => a.value), 1);
@@ -204,6 +208,18 @@ export default function Dashboard({ data, refresh, toast, go }) {
                   <div><div className="text-xs text-slate-500">Spent</div><div className="font-extrabold">{inrShort(stats.out)}</div></div>
                 </div>
               </div>
+              {(stats.essential + stats.nonEssential) > 0 && (
+                <div className="mt-3">
+                  <div className="flex h-2.5 rounded-full overflow-hidden bg-slate-100">
+                    <div className="bg-emerald-500" style={{ width: `${(stats.essential / (stats.essential + stats.nonEssential)) * 100}%` }} />
+                    <div className="bg-rose-400 flex-1" />
+                  </div>
+                  <div className="flex justify-between text-xs mt-1 text-slate-600">
+                    <span><b className="text-emerald-600">Essential</b> {inr(stats.essential)} · {Math.round((stats.essential / (stats.essential + stats.nonEssential)) * 100)}%</span>
+                    <span><b className="text-rose-500">Non-essential</b> {inr(stats.nonEssential)}</span>
+                  </div>
+                </div>
+              )}
               <ul className="mt-3 space-y-1.5 text-sm">
                 {stats.categories.slice(0, 7).map((c) => (
                   <li key={c.name} className="flex items-center gap-2">

@@ -52,4 +52,11 @@ export const APP_COLORS = {
   'Other': '#94a3b8',
 };
 
+/** Apply the user's own category colours (Settings) on top of the defaults. */
+export function applyCategoryColors(settings) {
+  for (const c of settings?.categories || []) CATEGORY_COLORS[c.name] = c.color;
+}
+
+export const TYPE_LABELS = { essential: 'Essential', 'non-essential': 'Non-essential', income: 'Income', investment: 'Investment' };
+
 export const SOURCE_LABELS = { upload: 'Statement', aa: 'Account Aggregator', sms: 'SMS', manual: 'Manual' };

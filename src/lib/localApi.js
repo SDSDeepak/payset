@@ -1,10 +1,13 @@
 // In-browser implementation of the PaySetu API, used by the static (GitHub Pages) build.
-// Same behaviour as server.js, but data lives in this browser's localStorage.
-import { parseStatement, dedupe, enrich, BANK_CATALOG, CATEGORIES, UPI_APPS, round2 } from '../../lib/parser.js';
+// Same behaviour as server.js. Data lives in this browser's localStorage, encrypted with
+// AES-GCM using a key derived from the user's PIN (PBKDF2-SHA256). Nothing leaves the device.
+import { parseStatement, dedupe, enrich, BANK_CATALOG, UPI_APPS, round2 } from '../../lib/parser.js';
+import { getSettings, categoryNames, applyUserRules, updateSettings, CATEGORY_TYPES } from '../../lib/settings.js';
 import { parseSms, SAMPLE_SMS } from '../../lib/sms.js';
 import { sampleStatement, generateTxns, demoState } from '../../lib/demo.js';
 
-const KEY = 'paysetu_store_v1';
+const PLAIN_KEY = 'paysetu_store_v1'; // older unencrypted builds
+const VAULT_KEY = 'paysetu_vault_v1';
 const DEMO_OTP = '123456';
 const DEFAULT_BUDGETS = {
   'Food & Dining': 12000, 'Travel & Commute': 5000, 'Shopping': 8000, 'Bills & Utilities': 6000,
@@ -23,20 +26,61 @@ const fail = (message, status = 400, data) => { const e = new Error(message); e.
 const empty = () => ({ accounts: [], transactions: [], budgets: { ...DEFAULT_BUDGETS }, consents: {}, meta: { createdAt: new Date().toISOString() } });
 
 let state = null;
-let memoryOnly = false;
-function load() {
-  if (state) return state;
-  try {
-    const raw = localStorage.getItem(KEY);
-    if (raw) state = { ...empty(), ...JSON.parse(raw) };
-  } catch { memoryOnly = true; }
-  if (!state) { state = demoState({ ...DEFAULT_BUDGETS }); save(); }
+let cryptoKey = null;
+let salt = null;
+
+const b64 = (buf) => {
+  const bytes = new Uint8Array(buf);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+};
+const unb64 = (str) => Uint8Array.from(atob(str), (c) => c.charCodeAt(0));
+const store = {
+  get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
+  set: (k, v) => { try { localStorage.setItem(k, v); return true; } catch { return false; } },
+  del: (k) => { try { localStorage.removeItem(k); } catch { /* ignore */ } },
+};
+
+async function deriveKey(pin, saltBytes) {
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pin), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', salt: saltBytes, iterations: 310000, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+
+function need() {
+  if (!state) fail('PaySetu is locked. Enter your PIN.', 423);
+  getSettings(state);
   return state;
 }
-function save() {
-  if (memoryOnly) return;
-  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { memoryOnly = true; }
+
+async function save() {
+  if (!state || !cryptoKey) return;
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, cryptoKey, new TextEncoder().encode(JSON.stringify(state)));
+  if (!store.set(VAULT_KEY, JSON.stringify({ v: 1, salt: b64(salt), iv: b64(iv), data: b64(data) }))) {
+    fail('Could not save: this browser blocked or filled its storage.', 507);
+  }
 }
+
+const checkPin = (pin) => {
+  const p = String(pin || '');
+  if (p.length < 6) fail('Use at least 6 characters (digits or letters).');
+  if (p.length > 64) fail('PIN is too long.');
+  return p;
+};
+
+/* Spreadsheets are parsed in a throwaway worker with a time limit. */
+function readSheetInWorker(bytes) {
+  return new Promise((resolve, reject) => {
+    const w = new Worker(new URL('./sheetWorker.js', import.meta.url), { type: 'module' });
+    const timer = setTimeout(() => { w.terminate(); reject(new Error('This spreadsheet took too long to read. Save it as CSV and try again.')); }, 20000);
+    w.onmessage = (e) => { clearTimeout(timer); w.terminate(); e.data.ok ? resolve(e.data.rows) : reject(new Error(e.data.error)); };
+    w.onerror = (e) => { clearTimeout(timer); w.terminate(); reject(new Error(e.message || 'Could not read this spreadsheet.')); };
+    const copy = bytes.slice().buffer;
+    w.postMessage(copy, [copy]);
+  });
+}
+
 const sortTxns = (a, b) => (b.date === a.date ? String(b.createdAt).localeCompare(String(a.createdAt)) : b.date.localeCompare(a.date));
 const todayIso = () => new Date().toISOString().slice(0, 10);
 const totals = (txns) => ({
@@ -69,22 +113,78 @@ async function extractPdfText(bytes) {
 }
 
 export const localApi = {
+  /* ---- PIN lock ---- */
+  async lockStatus() {
+    if (state) return { mode: 'unlocked' };
+    return { mode: store.get(VAULT_KEY) ? 'locked' : 'setup', hasOldData: !!store.get(PLAIN_KEY) };
+  },
+  async setupPin(pin) {
+    const p = checkPin(pin);
+    if (store.get(VAULT_KEY)) fail('A PIN is already set. Unlock instead.', 409);
+    let next = null;
+    try { const raw = store.get(PLAIN_KEY); if (raw) next = { ...empty(), ...JSON.parse(raw) }; } catch { next = null; }
+    salt = crypto.getRandomValues(new Uint8Array(16));
+    cryptoKey = await deriveKey(p, salt);
+    state = next || demoState({ ...DEFAULT_BUDGETS });
+    getSettings(state);
+    await save();
+    store.del(PLAIN_KEY);
+    return { ok: true };
+  },
+  async unlock(pin) {
+    const raw = store.get(VAULT_KEY);
+    if (!raw) fail('No PIN set yet.', 404);
+    const v = JSON.parse(raw);
+    const s = unb64(v.salt);
+    const key = await deriveKey(String(pin || ''), s);
+    let plain;
+    try { plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(v.iv) }, key, unb64(v.data)); }
+    catch { fail('Wrong PIN.', 401); }
+    state = { ...empty(), ...JSON.parse(new TextDecoder().decode(plain)) };
+    salt = s; cryptoKey = key;
+    return { ok: true };
+  },
+  async lock() { state = null; cryptoKey = null; salt = null; return { ok: true }; },
+  async changePin(oldPin, newPin) {
+    await this.unlock(oldPin);
+    const p = checkPin(newPin);
+    salt = crypto.getRandomValues(new Uint8Array(16));
+    cryptoKey = await deriveKey(p, salt);
+    await save();
+    return { ok: true };
+  },
+  async wipeAll() {
+    store.del(VAULT_KEY); store.del(PLAIN_KEY);
+    state = null; cryptoKey = null; salt = null;
+    return { ok: true };
+  },
+
   async dashboard() {
-    const s = load();
-    return clone({ ok: true, accounts: s.accounts, transactions: [...s.transactions].sort(sortTxns), budgets: s.budgets, banks: BANK_CATALOG, aaProviders: AA_PROVIDERS, categories: CATEGORIES, upiApps: UPI_APPS, sampleSms: SAMPLE_SMS, meta: s.meta });
+    const s = need();
+    const settings = getSettings(s);
+    return clone({ ok: true, settings, categoryTypes: CATEGORY_TYPES, accounts: s.accounts, transactions: [...s.transactions].sort(sortTxns), budgets: s.budgets, banks: BANK_CATALOG, aaProviders: AA_PROVIDERS, categories: categoryNames(settings), upiApps: settings.paymentModes, sampleSms: SAMPLE_SMS, meta: s.meta });
+  },
+
+  async saveSettings(input) {
+    const s = need();
+    let r;
+    try { r = updateSettings(s, input); } catch (e) { fail(e.message); }
+    await save();
+    return clone({ ok: true, ...r });
   },
 
   async upload(file, bankId) {
     const ext = (file.name.split('.').pop() || '').toLowerCase();
     if (!['csv', 'xlsx', 'xls', 'pdf', 'txt'].includes(ext)) fail(`Unsupported file type .${ext}. Upload CSV, XLSX, XLS, PDF or TXT.`);
     if (file.size > 15 * 1024 * 1024) fail('File is larger than 15 MB.', 413);
-    const s = load();
+    const s = need();
     const bytes = new Uint8Array(await file.arrayBuffer());
-    const result = await parseStatement(bytes, file.name, { bankId: bankId || undefined, extractPdfText });
+    const result = await parseStatement(bytes, file.name, { bankId: bankId || undefined, extractPdfText, readSheet: readSheetInWorker });
+    result.transactions.forEach((t) => applyUserRules(t, getSettings(s)));
     if (!result.transactions.length) fail('No transactions found. Check that the file is a bank statement with date, narration and amount columns.', 422);
     const { fresh, duplicates } = dedupe(result.transactions, s.transactions);
     s.transactions.push(...fresh);
-    save();
+    await save();
     const freshIds = new Set(fresh.map((t) => t.id));
     return clone({
       ok: true, fileName: file.name, bank: result.bank, format: result.format,
@@ -105,12 +205,12 @@ export const localApi = {
     if (!aa) fail('Unknown Account Aggregator.');
     const banks = BANK_CATALOG.filter((b) => bankIds.includes(b.id));
     if (!banks.length) fail('Select at least one bank to link.');
-    const s = load();
+    const s = need();
     const consentId = uuid();
     const now = Date.now();
     for (const [id, c] of Object.entries(s.consents)) if (c.otpExpiresAt < now) delete s.consents[id];
     s.consents[consentId] = { consentId, mobile: m, provider: aa.id, bankIds: banks.map((b) => b.id), attempts: 0, createdAt: now, otpExpiresAt: now + 10 * 60 * 1000 };
-    save();
+    await save();
     return {
       ok: true, consentId, aaHandle: `${m}@${aa.handle}`, provider: aa.name, maskedMobile: `+91 ${m.slice(0, 2)}XXXXXX${m.slice(-2)}`, banks,
       consent: { purpose: 'Personal finance management & expense tracking', fiTypes: ['DEPOSIT'], dataRange: 'Last 12 months', frequency: 'Up to 4 times a day', consentValidity: '12 months', dataLife: 'Stored until you disconnect', consentMode: 'STORE' },
@@ -119,15 +219,15 @@ export const localApi = {
   },
 
   async aaVerify({ consentId, otp }) {
-    const s = load();
+    const s = need();
     const c = s.consents[consentId];
     if (!c) fail('Consent request not found or already used. Start again.', 404);
-    if (c.otpExpiresAt < Date.now()) { delete s.consents[consentId]; save(); fail('OTP expired. Start again.', 410); }
+    if (c.otpExpiresAt < Date.now()) { delete s.consents[consentId]; await save(); fail('OTP expired. Start again.', 410); }
     if (String(otp).trim() !== DEMO_OTP) {
       c.attempts += 1;
       const left = 3 - c.attempts;
       if (left <= 0) delete s.consents[consentId];
-      save();
+      await save();
       fail(left > 0 ? `Incorrect OTP. ${left} attempt${left === 1 ? '' : 's'} left.` : 'Too many wrong attempts. Start again.', 401);
     }
     const aa = AA_PROVIDERS.find((p) => p.id === c.provider);
@@ -146,6 +246,7 @@ export const localApi = {
       const opening = 15000 + randInt(150000);
       const txns = generateTxns({ bankId, from, to: now, seed: randInt(1e9), opening, salary: created.length === 0 && !s.accounts.length, density: 0.9 }, acc);
       acc.balance = txns.length ? txns[txns.length - 1].balance : opening;
+      txns.forEach((t) => applyUserRules(t, getSettings(s)));
       const { fresh } = dedupe(txns, s.transactions);
       s.transactions.push(...fresh);
       s.accounts.push(acc);
@@ -153,12 +254,12 @@ export const localApi = {
       imported += fresh.length;
     }
     delete s.consents[consentId];
-    save();
+    await save();
     return clone({ ok: true, accounts: created, imported });
   },
 
   async aaSync(accountId) {
-    const s = load();
+    const s = need();
     const acc = s.accounts.find((a) => a.id === accountId);
     if (!acc) fail('Account not found.', 404);
     const now = new Date();
@@ -171,21 +272,22 @@ export const localApi = {
       txns = generateTxns({ bankId: acc.bankId, from: now, to: now, seed: randInt(1e9), opening: acc.balance || 0, salary: false, density: 2 }, acc).slice(0, 3);
       ({ fresh } = dedupe(txns, s.transactions));
     }
+    fresh.forEach((t) => applyUserRules(t, getSettings(s)));
     s.transactions.push(...fresh);
     if (fresh.length) acc.balance = fresh[fresh.length - 1].balance ?? acc.balance;
     acc.lastSynced = now.toISOString();
-    save();
+    await save();
     return clone({ ok: true, account: acc, imported: fresh.length, transactions: fresh });
   },
 
   async disconnect(accountId) {
-    const s = load();
+    const s = need();
     const acc = s.accounts.find((a) => a.id === accountId);
     if (!acc) fail('Account not found.', 404);
     s.accounts = s.accounts.filter((a) => a.id !== acc.id);
     const before = s.transactions.length;
     s.transactions = s.transactions.filter((t) => t.accountId !== acc.id);
-    save();
+    await save();
     return { ok: true, removedAccount: acc.id, removedTransactions: before - s.transactions.length };
   },
 
@@ -204,24 +306,27 @@ export const localApi = {
     if (!narration) fail('Add a merchant or description.');
     const source = ['sms', 'manual'].includes(b.source) ? b.source : 'manual';
     const t = enrich({ date, narration, amount, type: b.type, reference: b.reference || '', source, accountId: b.accountId || source, accountLabel: b.accountLabel || (source === 'sms' ? 'SMS' : 'Manual entry') });
+    const s = need();
+    const settings = getSettings(s);
     if (b.merchant) t.merchant = String(b.merchant).trim().slice(0, 60);
-    if (CATEGORIES.includes(b.category)) t.category = b.category;
-    if (UPI_APPS.includes(b.upiApp)) t.upiApp = b.upiApp;
+    applyUserRules(t, settings);
+    if (categoryNames(settings).includes(b.category)) t.category = b.category;
+    if (settings.paymentModes.includes(b.upiApp) || UPI_APPS.includes(b.upiApp)) t.upiApp = b.upiApp;
     if (b.note) t.note = String(b.note).slice(0, 200);
-    const s = load();
     const { fresh } = dedupe([t], s.transactions);
     if (!fresh.length && !b.force) fail('This looks like a transaction you already have. Send force=true to add anyway.', 409, { duplicate: true });
     s.transactions.push(t);
-    save();
+    await save();
     return clone({ ok: true, transaction: t });
   },
 
   async updateTxn(id, b = {}) {
-    const s = load();
+    const s = need();
     const t = s.transactions.find((x) => x.id === id);
     if (!t) fail('Transaction not found.', 404);
-    if (b.category !== undefined) { if (!CATEGORIES.includes(b.category)) fail('Unknown category.'); t.category = b.category; }
-    if (b.upiApp !== undefined) { if (!UPI_APPS.includes(b.upiApp)) fail('Unknown UPI app.'); t.upiApp = b.upiApp; }
+    const settings = getSettings(s);
+    if (b.category !== undefined) { if (!categoryNames(settings).includes(b.category)) fail('Unknown category.'); t.category = b.category; }
+    if (b.upiApp !== undefined) { if (!settings.paymentModes.includes(b.upiApp) && !UPI_APPS.includes(b.upiApp)) fail('Unknown payment mode.'); t.upiApp = b.upiApp; }
     if (b.split !== undefined) t.split = Boolean(b.split);
     if (b.note !== undefined) t.note = String(b.note).slice(0, 200);
     if (b.merchant !== undefined && String(b.merchant).trim()) t.merchant = String(b.merchant).trim().slice(0, 60);
@@ -229,35 +334,36 @@ export const localApi = {
     if (b.type !== undefined) { if (!['debit', 'credit'].includes(b.type)) fail('Bad type.'); t.type = b.type; }
     if (b.date !== undefined) { if (!/^\d{4}-\d{2}-\d{2}$/.test(b.date)) fail('Date must be YYYY-MM-DD.'); t.date = b.date; }
     t.updatedAt = new Date().toISOString();
-    save();
+    await save();
     return clone({ ok: true, transaction: t });
   },
 
   async deleteTxn(id) {
-    const s = load();
+    const s = need();
     const before = s.transactions.length;
     s.transactions = s.transactions.filter((t) => t.id !== id);
     if (s.transactions.length === before) fail('Transaction not found.', 404);
-    save();
+    await save();
     return { ok: true };
   },
 
   async saveBudgets(input = {}) {
-    const s = load();
+    const s = need();
     const next = {};
+    const names = categoryNames(getSettings(s));
     for (const [cat, val] of Object.entries(input)) {
-      if (!CATEGORIES.includes(cat)) continue;
+      if (!names.includes(cat)) continue;
       const n = Number(val);
       if (n > 0) next[cat] = Math.round(n);
     }
     s.budgets = next;
-    save();
+    await save();
     return { ok: true, budgets: { ...next } };
   },
 
   async reset(mode) {
     state = mode === 'demo' ? demoState({ ...DEFAULT_BUDGETS }) : empty();
-    save();
+    await save();
     return { ok: true, mode: mode === 'demo' ? 'demo' : 'clear', accounts: state.accounts.length, transactions: state.transactions.length };
   },
 };

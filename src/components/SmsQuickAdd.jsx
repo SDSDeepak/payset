@@ -23,14 +23,18 @@ function TypeToggle({ value, onChange }) {
   );
 }
 
-const blank = () => ({ date: isoToday(), amount: '', type: 'debit', merchant: '', category: 'Food & Dining', upiApp: 'Google Pay', note: '' });
+const pickCat = (data, type) => {
+  const want = type === 'credit' ? ['income'] : ['essential', 'non-essential'];
+  return data.settings.categories.find((c) => want.includes(c.type))?.name || data.categories[0];
+};
+const blank = (data) => ({ date: isoToday(), amount: '', type: 'debit', merchant: '', category: pickCat(data, 'debit'), upiApp: data.upiApps[0], note: '' });
 
 export default function SmsQuickAdd({ data, refresh, toast }) {
   const [sms, setSms] = useState('');
   const [parsed, setParsed] = useState(null);
   const [smsErr, setSmsErr] = useState('');
   const [busy, setBusy] = useState('');
-  const [form, setForm] = useState(blank);
+  const [form, setForm] = useState(() => blank(data));
   const [dupe, setDupe] = useState(null);
 
   const parse = async (text = sms) => {
@@ -63,7 +67,7 @@ export default function SmsQuickAdd({ data, refresh, toast }) {
   const saveManual = async (e) => {
     e.preventDefault();
     const ok = await save({ ...form, amount: Number(form.amount), narration: form.merchant, source: 'manual', accountId: 'manual', accountLabel: 'Manual entry' }, 'manual');
-    if (ok) setForm(blank());
+    if (ok) setForm(blank(data));
   };
 
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
@@ -79,7 +83,7 @@ export default function SmsQuickAdd({ data, refresh, toast }) {
         <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm flex flex-wrap items-center gap-3">
           <span className="flex-1">This looks like a transaction you already have ({inr(dupe.body.amount)} on {dateLabel(dupe.body.date, true)}).</span>
           <button className="btn-ghost h-8" onClick={() => setDupe(null)}>Skip</button>
-          <button className="btn-primary h-8" onClick={async () => { const ok = await save(dupe.body, dupe.which, true); if (ok) { if (dupe.which === 'sms') { setParsed(null); setSms(''); } else setForm(blank()); } }}>Add anyway</button>
+          <button className="btn-primary h-8" onClick={async () => { const ok = await save(dupe.body, dupe.which, true); if (ok) { if (dupe.which === 'sms') { setParsed(null); setSms(''); } else setForm(blank(data)); } }}>Add anyway</button>
         </div>
       )}
 
@@ -131,7 +135,7 @@ export default function SmsQuickAdd({ data, refresh, toast }) {
 
         <form className="card p-4 sm:p-5 space-y-3" onSubmit={saveManual}>
           <SectionTitle title="Quick add transaction" sub="Cash spends, missed payments or anything not in a statement" />
-          <TypeToggle value={form.type} onChange={(type) => setForm({ ...form, type, category: type === 'credit' ? 'Salary & Income' : 'Food & Dining' })} />
+          <TypeToggle value={form.type} onChange={(type) => setForm({ ...form, type, category: pickCat(data, type) })} />
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="label" htmlFor="amt">Amount (₹)</label>

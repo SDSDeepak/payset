@@ -9,8 +9,10 @@ const PAGE = 60;
 function toCsv(rows) {
   const head = ['Date', 'Merchant', 'Narration', 'Type', 'Amount', 'Category', 'Paid Via', 'Mode', 'VPA', 'Account', 'Source', 'Reference', 'Balance', 'Split/Reimbursable', 'Note'];
   const esc = (v) => {
-    const s = v === null || v === undefined ? '' : String(v);
-    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    let s = v === null || v === undefined ? '' : String(v);
+    // Stop Excel/Sheets from running text that starts like a formula (CSV injection).
+    if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = "'" + s;
+    return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   const lines = rows.map((t) => [t.date, t.merchant, t.narration, t.type, t.amount.toFixed(2), t.category, t.upiApp, t.mode, t.vpa, t.accountLabel, SOURCE_LABELS[t.source] || t.source, t.reference, t.balance ?? '', t.split ? 'Yes' : 'No', t.note].map(esc).join(','));
   return '﻿' + [head.join(','), ...lines].join('\r\n');

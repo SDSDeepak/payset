@@ -41,6 +41,9 @@ const serverApi = {
   deleteTxn: (id) => request('DELETE', `/api/transactions/${id}`),
   saveBudgets: (budgets) => request('PUT', '/api/budgets', { budgets }),
   reset: (mode) => request('POST', '/api/reset', { mode }),
+  saveSettings: (settings) => request('PUT', '/api/settings', settings),
+  // The server version has no PIN lock (it only listens on this computer).
+  lockStatus: async () => ({ mode: 'unlocked' }),
 };
 
 // Static build (GitHub Pages): no server, the API runs in the browser on localStorage.

@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
-import { LayoutDashboard, Upload as UploadIcon, Landmark, MessageSquareText, List, Trash2, Sparkles, Loader2, ExternalLink } from 'lucide-react';
+import { LayoutDashboard, Upload as UploadIcon, Landmark, MessageSquareText, List, Trash2, Sparkles, Loader2, ExternalLink, Settings as SettingsIcon, Lock } from 'lucide-react';
 import { api, IS_STATIC } from './lib/api.js';
 import Dashboard from './components/Dashboard.jsx';
 import Upload from './components/Upload.jsx';
 import ConnectBank from './components/ConnectBank.jsx';
 import SmsQuickAdd from './components/SmsQuickAdd.jsx';
 import Transactions from './components/Transactions.jsx';
+import Settings from './components/Settings.jsx';
+import LockScreen from './components/LockScreen.jsx';
+import { applyCategoryColors } from './lib/format.js';
 import { Toasts, useToasts, ConfirmButton } from './components/ui.jsx';
 
 const TABS = [
@@ -14,6 +17,7 @@ const TABS = [
   { id: 'connect', label: 'Connect Bank (AA)', short: 'Banks', icon: Landmark },
   { id: 'sms', label: 'SMS & Quick Add', short: 'SMS', icon: MessageSquareText },
   { id: 'transactions', label: 'All Transactions', short: 'Txns', icon: List },
+  { id: 'settings', label: 'Settings', short: 'Settings', icon: SettingsIcon },
 ];
 
 const tabFromHash = () => {
@@ -26,11 +30,13 @@ export default function App() {
   const [data, setData] = useState(null);
   const [loadError, setLoadError] = useState('');
   const [busy, setBusy] = useState('');
+  const [lockMode, setLockMode] = useState(null); // 'setup' | 'locked' | 'unlocked'
   const { toasts, toast, dismiss } = useToasts();
 
   const refresh = useCallback(async () => {
     try {
       const d = await api.dashboard();
+      applyCategoryColors(d.settings);
       setData(d);
       setLoadError('');
     } catch (e) {
@@ -38,7 +44,14 @@ export default function App() {
     }
   }, []);
 
-  useEffect(() => { refresh(); }, [refresh]);
+  useEffect(() => {
+    api.lockStatus().then((st) => {
+      setLockMode(st.mode);
+      if (st.mode === 'unlocked') refresh();
+    }).catch((e) => setLoadError(e.message));
+  }, [refresh]);
+
+  const lockNow = async () => { await api.lock(); setData(null); setLockMode('locked'); };
   useEffect(() => {
     const onHash = () => setTab(tabFromHash());
     window.addEventListener('hashchange', onHash);
@@ -58,6 +71,10 @@ export default function App() {
 
   const shared = { data, refresh, toast, go };
 
+  if (lockMode === 'setup' || lockMode === 'locked') {
+    return <LockScreen mode={lockMode} onUnlocked={() => { setLockMode('unlocked'); refresh(); }} />;
+  }
+
   return (
     <div className="min-h-screen">
       <header className="sticky top-0 z-30 bg-white/90 backdrop-blur border-b border-slate-200">
@@ -71,6 +88,7 @@ export default function App() {
           <button className="btn-ghost" onClick={() => reset('demo')} disabled={!!busy}>
             {busy === 'demo' ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}<span className="hidden sm:inline">Load Demo</span>
           </button>
+          {IS_STATIC && <button className="btn-ghost" onClick={lockNow} title="Lock PaySetu"><Lock size={16} /><span className="hidden sm:inline">Lock</span></button>}
           <ConfirmButton className="btn-ghost text-rose-600" confirmClassName="btn-danger" onConfirm={() => reset('clear')} disabled={!!busy} confirmLabel="Yes, clear all">
             {busy === 'clear' ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />}<span className="hidden sm:inline">Clear Data</span>
           </ConfirmButton>
@@ -105,11 +123,12 @@ export default function App() {
             {tab === 'connect' && <ConnectBank {...shared} />}
             {tab === 'sms' && <SmsQuickAdd {...shared} />}
             {tab === 'transactions' && <Transactions {...shared} />}
+            {tab === 'settings' && <Settings key={JSON.stringify(data.settings) + JSON.stringify(data.budgets)} {...shared} />}
           </>
         )}
       </main>
       <footer className="max-w-7xl mx-auto px-4 sm:px-6 pb-10 text-xs text-slate-400">
-        PaySetu · Account Aggregator connections in this build are simulated (OTP 123456). {IS_STATIC ? 'Data is saved only in this browser on this device.' : 'Data is stored locally in data/store.json.'}
+        PaySetu · Account Aggregator connections in this build are simulated (OTP 123456). {IS_STATIC ? 'Data is encrypted with your PIN and saved only in this browser on this device.' : 'Data is stored locally in data/store.json.'}
       </footer>
       <Toasts toasts={toasts} dismiss={dismiss} />
     </div>

@@ -15,7 +15,7 @@
   },
   "license": "UNLICENSED",
   "dependencies": {
-    "csv-parse": "^5.6.0",
+    "csv-parse": "^7.0.3",
     "express": "^4.22.3",
     "multer": "^1.4.5-lts.1",
     "pdf-parse": "^1.1.1",
