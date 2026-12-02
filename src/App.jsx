@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { LayoutDashboard, Upload as UploadIcon, Landmark, MessageSquareText, List, Trash2, Sparkles, Loader2, ExternalLink, Settings as SettingsIcon, Lock } from 'lucide-react';
+import { LayoutDashboard, Upload as UploadIcon, Landmark, MessageSquareText, List, Trash2, Sparkles, Loader2, ExternalLink, Settings as SettingsIcon, Lock, BarChart3 } from 'lucide-react';
 import { api, IS_STATIC } from './lib/api.js';
 import Dashboard from './components/Dashboard.jsx';
 import Upload from './components/Upload.jsx';
@@ -7,12 +7,14 @@ import ConnectBank from './components/ConnectBank.jsx';
 import SmsQuickAdd from './components/SmsQuickAdd.jsx';
 import Transactions from './components/Transactions.jsx';
 import Settings from './components/Settings.jsx';
+import Analysis from './components/Analysis.jsx';
 import LockScreen from './components/LockScreen.jsx';
 import { applyCategoryColors } from './lib/format.js';
 import { Toasts, useToasts, ConfirmButton } from './components/ui.jsx';
 
 const TABS = [
   { id: 'dashboard', label: 'Dashboard & Analytics', short: 'Dashboard', icon: LayoutDashboard },
+  { id: 'analysis', label: 'Expense Analysis', short: 'Analysis', icon: BarChart3 },
   { id: 'upload', label: 'Upload Statement', short: 'Upload', icon: UploadIcon },
   { id: 'connect', label: 'Connect Bank (AA)', short: 'Banks', icon: Landmark },
   { id: 'sms', label: 'SMS & Quick Add', short: 'SMS', icon: MessageSquareText },
@@ -119,6 +121,7 @@ export default function App() {
         {data && (
           <>
             {tab === 'dashboard' && <Dashboard {...shared} />}
+            {tab === 'analysis' && <Analysis {...shared} />}
             {tab === 'upload' && <Upload {...shared} />}
             {tab === 'connect' && <ConnectBank {...shared} />}
             {tab === 'sms' && <SmsQuickAdd {...shared} />}
