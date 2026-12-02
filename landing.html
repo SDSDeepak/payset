@@ -78,8 +78,8 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
 </head>
 <body>
 <header class="top"><div class="wrap">
-  <a class="logo" href="/landing"><i>₹</i>PaySetu</a>
-  <nav class="links"><a href="#calculator">Leak calculator</a><a href="#features">Features</a><a href="#compare">Compare</a><a href="#pricing">Pricing</a><a class="btn" href="/">Open dashboard</a></nav>
+  <a class="logo" href="landing.html"><i>₹</i>PaySetu</a>
+  <nav class="links"><a href="#calculator">Leak calculator</a><a href="#features">Features</a><a href="#compare">Compare</a><a href="#pricing">Pricing</a><a class="btn" href="./">Open dashboard</a></nav>
 </div></header>
 
 <section class="hero"><div class="wrap">
@@ -87,7 +87,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
     <span class="eyebrow">Built for UPI-first India</span>
     <h1>Your ₹50 UPI payments add up to lakhs. See exactly where.</h1>
     <p class="lead">PaySetu reads statements from HDFC, SBI, ICICI, Axis, Kotak and more, your bank SMS, and RBI Account Aggregator feeds. It turns cryptic narrations like <em>UPI/DR/4330…/SWIGGY/YESB</em> into clean merchants, categories and the UPI app you paid with.</p>
-    <div class="cta"><a class="btn" href="/">Try the live dashboard</a><a class="btn ghost" href="#calculator">Calculate my leak</a></div>
+    <div class="cta"><a class="btn" href="./">Try the live dashboard</a><a class="btn ghost" href="#calculator">Calculate my leak</a></div>
     <p class="trust">CSV · Excel · PDF · SMS · Account Aggregator (Finvu, Setu, OneMoney, CAMS) · Data stays on your server</p>
   </div>
 
@@ -131,7 +131,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
   <div class="price" id="plans"></div>
 </div></section>
 
-<footer><div class="wrap"><span>© <span id="yr"></span> PaySetu. Account Aggregator flow in this build is a simulation for testing.</span><a href="/">Open dashboard →</a></div></footer>
+<footer><div class="wrap"><span>© <span id="yr"></span> PaySetu. Account Aggregator flow in this build is a simulation for testing.</span><a href="./">Open dashboard →</a></div></footer>
 
 <script>
 {
@@ -194,7 +194,7 @@ const plans = [
   ['Pro', '₹99', '/ month', ['Unlimited bank accounts', 'Account Aggregator sync', 'Category budgets & alerts', 'Split / reimbursable tracking', 'CSV export'], 'Go Pro', true],
   ['Family', '₹199', '/ month', ['Everything in Pro', 'Up to 5 members', 'Shared household budgets', 'Priority support'], 'Choose Family', false],
 ];
-$('plans').innerHTML = plans.map((p) => `<div class="plan${p[5] ? ' hot' : ''}"><h3>${p[0]}</h3><div class="amt">${p[1]} <small>${p[2]}</small></div><ul>${p[3].map((x) => `<li>${x}</li>`).join('')}</ul><a class="btn${p[5] ? '' : ' ghost'}" href="/">${p[4]}</a></div>`).join('');
+$('plans').innerHTML = plans.map((p) => `<div class="plan${p[5] ? ' hot' : ''}"><h3>${p[0]}</h3><div class="amt">${p[1]} <small>${p[2]}</small></div><ul>${p[3].map((x) => `<li>${x}</li>`).join('')}</ul><a class="btn${p[5] ? '' : ' ghost'}" href="./">${p[4]}</a></div>`).join('');
 $('yr').textContent = new Date().getFullYear();
 }
 </script>

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { LayoutDashboard, Upload as UploadIcon, Landmark, MessageSquareText, List, Trash2, Sparkles, Loader2, ExternalLink } from 'lucide-react';
-import { api } from './lib/api.js';
+import { api, IS_STATIC } from './lib/api.js';
 import Dashboard from './components/Dashboard.jsx';
 import Upload from './components/Upload.jsx';
 import ConnectBank from './components/ConnectBank.jsx';
@@ -67,7 +67,7 @@ export default function App() {
             <span className="text-lg font-extrabold tracking-tight hidden sm:block">PaySetu</span>
           </button>
           <div className="flex-1" />
-          <a href="/landing" className="btn-ghost hidden md:inline-flex" title="Marketing landing page"><ExternalLink size={16} />Landing</a>
+          <a href="landing.html" className="btn-ghost hidden md:inline-flex" title="Marketing landing page"><ExternalLink size={16} />Landing</a>
           <button className="btn-ghost" onClick={() => reset('demo')} disabled={!!busy}>
             {busy === 'demo' ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}<span className="hidden sm:inline">Load Demo</span>
           </button>
@@ -109,7 +109,7 @@ export default function App() {
         )}
       </main>
       <footer className="max-w-7xl mx-auto px-4 sm:px-6 pb-10 text-xs text-slate-400">
-        PaySetu · Account Aggregator connections in this build are simulated (OTP 123456). Data is stored locally in data/store.json.
+        PaySetu · Account Aggregator connections in this build are simulated (OTP 123456). {IS_STATIC ? 'Data is saved only in this browser on this device.' : 'Data is stored locally in data/store.json.'}
       </footer>
       <Toasts toasts={toasts} dismiss={dismiss} />
     </div>

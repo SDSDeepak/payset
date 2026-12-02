@@ -16,6 +16,12 @@ Development with hot reload: run `npm run dev:server` in one terminal and `npm r
 
 Environment variables: `PORT` (default 3000), `HOST` (default 0.0.0.0), `PAYSETU_DATA_DIR` (default ./data).
 
+## GitHub Pages (no server)
+
+`npm run build:pages` builds a server-less version into `pages-dist/` (relative paths, landing page included). In this version the API runs inside the browser (`src/lib/localApi.js`): statements (CSV/XLSX/PDF/TXT), SMS parsing, the simulated AA flow and budgets all work, and data is saved in that browser's localStorage only. The `gh-pages` branch holds this build, and GitHub Pages serves it.
+
+To update the live site: run `npm run build:pages`, then replace the contents of the `gh-pages` branch with `pages-dist/` and push.
+
 ## Structure
 
 ```

@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import * as store from './lib/store.js';
 import { parseStatement, dedupe, enrich, BANK_CATALOG, CATEGORIES, UPI_APPS, round2 } from './lib/parser.js';
 import { parseSms, SAMPLE_SMS } from './lib/sms.js';
@@ -15,6 +16,9 @@ const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
 const DIST = path.join(__dirname, 'dist');
 const DEMO_OTP = '123456';
+// Import the library file directly: pdf-parse's index.js runs a debug self-test when loaded via ESM.
+const pdfParse = createRequire(import.meta.url)('pdf-parse/lib/pdf-parse.js');
+const extractPdfText = async (buf) => (await pdfParse(buf)).text;
 
 export const AA_PROVIDERS = [
   { id: 'finvu', name: 'Finvu', handle: 'finvu' },
@@ -68,7 +72,7 @@ app.post('/api/upload-statement', upload.single('file'), async (req, res, next) 
   try {
     if (!req.file) return bad(res, 'No file received. Send it as multipart field "file".');
     const s = store.load();
-    const result = await parseStatement(req.file.buffer, req.file.originalname, { bankId: req.body.bankId || undefined });
+    const result = await parseStatement(req.file.buffer, req.file.originalname, { bankId: req.body.bankId || undefined, extractPdfText });
     if (!result.transactions.length) {
       return bad(res, 'No transactions found. Check that the file is a bank statement with date, narration and amount columns.', 422);
     }
@@ -294,7 +298,7 @@ app.post('/api/reset', (req, res) => {
 });
 
 /* ---------------- Landing + SPA ---------------- */
-app.get('/landing', (req, res) => res.sendFile(path.join(__dirname, 'landing.html')));
+app.get(['/landing', '/landing.html'], (req, res) => res.sendFile(path.join(__dirname, 'landing.html')));
 
 app.use('/api', (req, res) => bad(res, `No API route for ${req.method} ${req.originalUrl}`, 404));
 

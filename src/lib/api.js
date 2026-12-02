@@ -17,7 +17,7 @@ async function request(method, url, body, isForm = false) {
   return data;
 }
 
-export const api = {
+const serverApi = {
   dashboard: () => request('GET', '/api/dashboard'),
   upload: (file, bankId) => {
     const fd = new FormData();
@@ -42,3 +42,21 @@ export const api = {
   saveBudgets: (budgets) => request('PUT', '/api/budgets', { budgets }),
   reset: (mode) => request('POST', '/api/reset', { mode }),
 };
+
+// Static build (GitHub Pages): no server, the API runs in the browser on localStorage.
+export const IS_STATIC = import.meta.env.VITE_STATIC === '1';
+let local = null;
+const getLocal = async () => (local ||= (await import('./localApi.js')).localApi);
+
+export const api = IS_STATIC
+  ? new Proxy({}, { get: (_, name) => async (...args) => (await getLocal())[name](...args) })
+  : serverApi;
+
+export async function downloadSample(bank) {
+  const file = await api.sampleBlob(bank);
+  const url = URL.createObjectURL(file);
+  const a = document.createElement('a');
+  a.href = url; a.download = file.name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}

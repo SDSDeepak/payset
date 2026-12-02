@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { UploadCloud, FileSpreadsheet, Download, Zap, Loader2, CheckCircle2, Copy, FileWarning } from 'lucide-react';
-import { api } from '../lib/api.js';
+import { api, downloadSample } from '../lib/api.js';
 import { inr, dateLabel } from '../lib/format.js';
 import { CategoryBadge, AppBadge, SectionTitle } from './ui.jsx';
 
@@ -93,7 +93,7 @@ export default function Upload({ data, refresh, toast, go }) {
                 <button className="btn-primary h-9 px-3" onClick={() => testImport(s.id)} disabled={!!busy} title={`Import a sample ${s.name} statement`}>
                   {busy === s.id ? <Loader2 size={15} className="animate-spin" /> : <Zap size={15} />}Import
                 </button>
-                <a className="btn-ghost h-9 px-3" href={`/api/sample-statement?bank=${s.id}`} download title={`Download sample ${s.name} CSV`}><Download size={15} /><span className="sr-only">Download</span>CSV</a>
+                <button className="btn-ghost h-9 px-3" onClick={() => downloadSample(s.id).catch((e) => setError(e.message))} title={`Download sample ${s.name} CSV`}><Download size={15} /><span className="sr-only">Download</span>CSV</button>
               </li>
             ))}
           </ul>
